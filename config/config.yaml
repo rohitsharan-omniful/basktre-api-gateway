@@ -1,6 +1,7 @@
 server:
   port: ":8082"
   environment: "local"
+  max_body_bytes: 4194304    # 4 MiB; larger requests get 413. Keep at least the router's limits
   security:
     # Must match the router value. Prefer GATEWAY_INTERNAL_SECRET in production.
     gateway_internal_secret: ""
@@ -37,6 +38,9 @@ server:
         client_ip_header: "X-Real-IP"
 
 log:
+  # Full request and response bodies, for local debugging only: they hold
+  # prompts and personal data. Never logged on BYOK, billing or webhook routes.
+  payloads: false
   level: "debug"
   format: "json"
 

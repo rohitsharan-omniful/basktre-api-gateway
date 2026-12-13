@@ -39,7 +39,7 @@ Env values take priority over YAML even when the YAML value is empty (see recent
 
 `main.go` → `pkg/config.MustInit` → `init.Initialize` (zap logger, New Relic, Slack webhook client) → `server.Initialize` → `routes.Initialize`.
 
-Global middleware order (`routes/router.go`): Recovery → RequestID → CORS → method restriction (no PATCH/OPTIONS beyond CORS preflight) → per-IP rate limit (tollbooth) → request logger → 5xx reporter (logs, New Relic, async Slack alert).
+Global middleware order (`routes/router.go`): Recovery → RequestID → CORS → method restriction (no PATCH/OPTIONS beyond CORS preflight) → per-IP rate limit (tollbooth) → body size limit (`server.max_body_bytes`, 413) → request logger → 5xx reporter (logs, New Relic, async Slack alert).
 
 Routes are declared in `routes/public_routes.go` and fall into three auth tiers, each paired with a specific `proxy.Forwarder` handler:
 
@@ -60,7 +60,7 @@ SSE responses must reach the client unbuffered:
 - `RequestLoggerMiddleware` does not wrap the writer for streaming paths (`/models/stream`, `/v1/chat/completions`, `/v1/messages`) and stops buffering if it sees an event-stream content type. If you add a new streaming route, add it to `isStreamingPath`.
 - Downstream `Access-Control-*` headers are dropped; the gateway's CORS middleware is the only source.
 
-The request logger logs full request and response bodies, except request bodies under `/byok/credentials/` (provider secrets) and both payloads under `/api/v1/billing/` and `/api/v1/webhooks/` (`isSensitivePayloadPath`: phone numbers, GSTINs, checkout session ids; those bodies are not read or buffered at all). Keep similar exclusions for any new route that carries credentials or personal data.
+The request logger logs only method, path (without the query string), status, latency and sizes. `log.payloads: true` (default false, local debugging only) adds full request and response bodies, except on unmatched (404) requests and on the api-key, BYOK, auth, billing and webhook routes (`IsSensitiveRoute`: keys, identities, phone numbers, GSTINs, checkout session ids; those bodies are not read or buffered at all). Every new route must be classified: `TestPayloadLoggingIsClassifiedForEveryRoute` fails until it is either excluded there or listed as loggable. `RecoveryMiddleware` replaces `gin.Recovery`, which can log the `api-key` header.
 
 ## Errors
 

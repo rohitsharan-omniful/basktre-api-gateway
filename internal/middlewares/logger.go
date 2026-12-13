@@ -3,6 +3,7 @@ package middlewares
 import (
 	"bytes"
 	"io"
+	"net/http"
 	"strings"
 	"time"
 
@@ -34,13 +35,24 @@ func isStreamingPath(path string) bool {
 		strings.HasSuffix(path, "/v1/messages")
 }
 
-// isSensitivePayloadPath reports paths whose request and response payloads
-// must never be logged: billing carries phone numbers, GSTINs and checkout
-// session ids, and webhooks carry payment provider payloads. The body is not
-// read or buffered at all on these paths, so it reaches the router untouched.
-func isSensitivePayloadPath(path string) bool {
-	return strings.HasPrefix(path, "/api/v1/billing/") ||
-		strings.HasPrefix(path, "/api/v1/webhooks/")
+// IsSensitiveRoute reports routes whose request and response payloads must
+// never be logged, even with log.payloads on: api-key and BYOK routes carry
+// keys, auth carries identities, billing carries phone numbers, GSTINs and
+// checkout session ids, and webhooks carry payment provider payloads. The body
+// is not read or buffered at all there, so it reaches the router untouched.
+// It takes the matched route (c.FullPath()), not the raw path, so encoding,
+// case or a trailing slash cannot get around it. No matched route (a 404)
+// counts as sensitive, because a mistyped URL can still carry a key.
+func IsSensitiveRoute(route string) bool {
+	if route == "" {
+		return true
+	}
+	for _, part := range []string{"/internal", "/auth", "/api-key", "api_key", "/byok", "/billing", "/webhooks"} {
+		if strings.Contains(route, part) {
+			return true
+		}
+	}
+	return false
 }
 
 // logInfof is a variable so tests can capture what the logger writes.
@@ -50,31 +62,43 @@ func isEventStreamContentType(contentType string) bool {
 	return strings.Contains(strings.ToLower(contentType), "text/event-stream")
 }
 
-func RequestLoggerMiddleware() gin.HandlerFunc {
+// RequestLoggerMiddleware logs the method, path, status, latency and sizes of
+// every request. The query string is left out because it can hold keys. Bodies
+// hold prompts and personal data, so they are logged only when logPayloads
+// (log.payloads) is set, which is meant for local debugging. Otherwise they are
+// neither read nor buffered here.
+func RequestLoggerMiddleware(logPayloads bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
 		ctx := c.Request.Context()
-		path := c.Request.URL.Path
-		raw := c.Request.URL.RawQuery
-		if raw != "" {
-			path = path + "?" + raw
-		}
 
-		sensitive := isSensitivePayloadPath(c.Request.URL.Path)
+		withPayloads := logPayloads && !IsSensitiveRoute(c.FullPath())
 
 		var requestBody []byte
-		if c.Request.Body != nil && !sensitive {
-			requestBody, _ = io.ReadAll(c.Request.Body)
-			c.Request.Body = io.NopCloser(bytes.NewBuffer(requestBody))
+		if withPayloads && c.Request.Body != nil && c.Request.Body != http.NoBody {
+			original := c.Request.Body
+			var err error
+			requestBody, err = io.ReadAll(original)
+			if err != nil {
+				// Keep the failed reader behind what was read, so the forwarder
+				// sees the same error (such as a body over the limit) and never
+				// forwards a cut-off body as if it were whole.
+				c.Request.Body = struct {
+					io.Reader
+					io.Closer
+				}{io.MultiReader(bytes.NewReader(requestBody), original), original}
+			} else {
+				c.Request.Body = io.NopCloser(bytes.NewReader(requestBody))
+			}
 		}
 
-		logInfof(ctx, "[API Incoming] %s %s", c.Request.Method, path)
-		if len(requestBody) > 0 && !strings.Contains(c.Request.URL.Path, "/byok/credentials/") {
+		logInfof(ctx, "[API Incoming] %s %s | Request: %d bytes", c.Request.Method, c.Request.URL.Path, c.Request.ContentLength) // -1: chunked, size unknown
+		if len(requestBody) > 0 {
 			logInfof(ctx, "[API Request Payload] %s", string(requestBody))
 		}
 
 		var w *responseWriter
-		if !isStreamingPath(c.Request.URL.Path) && !sensitive {
+		if withPayloads && !isStreamingPath(c.Request.URL.Path) {
 			w = &responseWriter{body: bytes.NewBufferString(""), ResponseWriter: c.Writer}
 			c.Writer = w
 		}
@@ -82,7 +106,7 @@ func RequestLoggerMiddleware() gin.HandlerFunc {
 		c.Next()
 
 		latency := time.Since(start)
-		logInfof(ctx, "[API Completed] Status: %d | Latency: %v", c.Writer.Status(), latency)
+		logInfof(ctx, "[API Completed] Status: %d | Latency: %v | Response: %d bytes", c.Writer.Status(), latency, max(c.Writer.Size(), 0))
 		if w != nil && !w.skipBody && !isEventStreamContentType(c.Writer.Header().Get("Content-Type")) && w.body.Len() > 0 {
 			logInfof(ctx, "[API Response Payload] %s", w.body.String())
 		}

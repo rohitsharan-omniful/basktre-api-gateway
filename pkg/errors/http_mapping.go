@@ -3,9 +3,10 @@ package errors
 import "net/http"
 
 var ErrorCodeToHTTPStatus = map[ErrorCode]int{
-	ErrUnauthorized:   http.StatusUnauthorized,
-	ErrExternalAPI:    http.StatusBadGateway,
-	ErrInternalServer: http.StatusInternalServerError,
+	ErrUnauthorized:    http.StatusUnauthorized,
+	ErrExternalAPI:     http.StatusBadGateway,
+	ErrInternalServer:  http.StatusInternalServerError,
+	ErrRequestTooLarge: http.StatusRequestEntityTooLarge,
 }
 
 func HTTPStatusForCode(code ErrorCode) int {

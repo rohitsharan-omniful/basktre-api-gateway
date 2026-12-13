@@ -2,6 +2,7 @@ package middlewares
 
 import (
 	"fmt"
+	"net/http"
 
 	"github.com/basktre/api-gateway/pkg/logger"
 	"github.com/basktre/api-gateway/pkg/newrelic"
@@ -10,6 +11,16 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
+
+// RecoveryMiddleware answers 500 when a handler panics. gin.Recovery is not
+// used because it can log the request headers and masks only Authorization, so
+// api-key and x-api-key would reach the logs. The nil writer turns that off.
+func RecoveryMiddleware() gin.HandlerFunc {
+	return gin.CustomRecoveryWithWriter(nil, func(c *gin.Context, recovered any) {
+		logger.Error("panic recovered", zap.String("panic", fmt.Sprint(recovered)), zap.Stack("stack"))
+		c.AbortWithStatus(http.StatusInternalServerError)
+	})
+}
 
 func RequestIDMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {

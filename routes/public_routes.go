@@ -68,9 +68,28 @@ func PublicRoutes(engine *gin.Engine) {
 			wallet.GET("/:workspace_id", fwd.GatewayAuthHandler())
 		}
 
+		// INR wallet top-ups (Cashfree). The router checks workspace membership.
+		billing := api.Group("/billing", middlewares.GoogleAuthMiddleware())
+		{
+			billing.GET("/:workspace_id/fx-rate", fwd.GatewayAuthHandler())
+			billing.GET("/:workspace_id/topups/quote", fwd.GatewayAuthHandler())
+			billing.POST("/:workspace_id/topups", fwd.GatewayAuthHandler())
+			billing.GET("/:workspace_id/topups/:order_id", fwd.GatewayAuthHandler())
+		}
+
 		waitlist := api.Group("/waitlist")
 		{
 			waitlist.POST("", fwd.Handler())
+		}
+
+		// Server-to-server payment webhooks: no Google auth. The router verifies
+		// the provider's HMAC signature over the raw body, so the body and the
+		// x-webhook-* / x-idempotency-key headers are passed through untouched
+		// and the router's status is returned as is (Cashfree retries non-2xx).
+		// Only Cashfree's published IPs reach it (server.security.webhooks.cashfree).
+		webhooks := api.Group("/webhooks")
+		{
+			webhooks.POST("/cashfree", middlewares.CashfreeWebhookIPAllowlistMiddleware(), fwd.Handler())
 		}
 
 		dashboard := api.Group("/dashboard", middlewares.GoogleAuthMiddleware())

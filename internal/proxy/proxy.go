@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync/atomic"
 
 	brconfig "github.com/basktre/api-gateway/pkg/config"
 	brerr "github.com/basktre/api-gateway/pkg/errors"
@@ -57,7 +58,8 @@ func (f *Forwarder) CompatibilityHandler() gin.HandlerFunc {
 			targetURL += "?" + raw
 		}
 
-		req, err := http.NewRequestWithContext(c.Request.Context(), c.Request.Method, targetURL, c.Request.Body)
+		body := &trackedBody{ReadCloser: c.Request.Body}
+		req, err := http.NewRequestWithContext(c.Request.Context(), c.Request.Method, targetURL, body.forward())
 		if err != nil {
 			brerr.RespondError(c, brerr.Wrap(brerr.ErrInternalServer, "failed to build downstream request", err))
 			return
@@ -71,7 +73,7 @@ func (f *Forwarder) CompatibilityHandler() gin.HandlerFunc {
 
 		resp, err := f.client.Do(req)
 		if err != nil {
-			brerr.RespondError(c, brerr.Wrap(brerr.ErrExternalAPI, "downstream request failed", err))
+			respondForwardError(c, body, err)
 			return
 		}
 		defer resp.Body.Close()
@@ -110,7 +112,8 @@ func (f *Forwarder) handler(authenticateGateway bool) gin.HandlerFunc {
 			targetURL += "?" + raw
 		}
 
-		req, err := http.NewRequestWithContext(c.Request.Context(), c.Request.Method, targetURL, c.Request.Body)
+		body := &trackedBody{ReadCloser: c.Request.Body}
+		req, err := http.NewRequestWithContext(c.Request.Context(), c.Request.Method, targetURL, body.forward())
 		if err != nil {
 			brerr.RespondError(c, brerr.Wrap(brerr.ErrInternalServer, "failed to build downstream request", err))
 			return
@@ -132,13 +135,48 @@ func (f *Forwarder) handler(authenticateGateway bool) gin.HandlerFunc {
 
 		resp, err := f.client.Do(req)
 		if err != nil {
-			brerr.RespondError(c, brerr.Wrap(brerr.ErrExternalAPI, "downstream request failed", err))
+			respondForwardError(c, body, err)
 			return
 		}
 		defer resp.Body.Close()
 
 		writeDownstreamResponse(c, resp)
 	}
+}
+
+// trackedBody remembers that the client's body went over the size limit. The
+// transport does not promise to return the body's own read error.
+type trackedBody struct {
+	io.ReadCloser
+	tooLarge atomic.Bool
+}
+
+// forward returns the body to send. No body stays no body, which the
+// transport must be able to recognise.
+func (b *trackedBody) forward() io.Reader {
+	if b.ReadCloser == nil || b.ReadCloser == http.NoBody {
+		return http.NoBody
+	}
+	return b
+}
+
+func (b *trackedBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		b.tooLarge.Store(true)
+	}
+	return n, err
+}
+
+// respondForwardError answers 413 when forwarding failed because the client's
+// body is over the limit, and 502 otherwise.
+func respondForwardError(c *gin.Context, body *trackedBody, err error) {
+	if body.tooLarge.Load() {
+		brerr.RespondError(c, brerr.RequestTooLarge())
+		return
+	}
+	brerr.RespondError(c, brerr.Wrap(brerr.ErrExternalAPI, "downstream request failed", err))
 }
 
 func writeDownstreamResponse(c *gin.Context, resp *http.Response) {

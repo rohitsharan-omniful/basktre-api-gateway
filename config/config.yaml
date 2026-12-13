@@ -1,6 +1,7 @@
 server:
   port: ":8082"
   environment: "local"
+  max_body_bytes: 4194304    # 4 MiB; larger requests get 413. Keep at least the router's limits
   security:
     # Must match the router value. Prefer GATEWAY_INTERNAL_SECRET in production.
     gateway_internal_secret: ""
@@ -13,8 +14,33 @@ server:
         - "http://127.0.0.1:3000"
         - "http://localhost:5173"
         - "http://127.0.0.1:5173"
+    webhooks:
+      cashfree:
+        # Only Cashfree's webhook IPs may call POST /api/v1/webhooks/cashfree;
+        # others get 403. The router's signature check still applies.
+        # Source: cashfree.com/docs/payments/online/webhooks/security-checklist
+        # (Cashfree may change these; recheck there if webhooks start failing).
+        # CASHFREE_WEBHOOK_ALLOWED_IPS (comma-separated) replaces allowed_ips.
+        ip_allowlist_enabled: true
+        allowed_ips:
+          # production
+          - "52.66.101.190"
+          - "3.109.102.144"
+          - "18.60.134.245"
+          - "18.60.183.142"
+          # sandbox / test
+          - "52.66.25.127"
+          - "15.206.45.168"
+        # nginx on the same VM proxies to the gateway. Only from these peers is
+        # client_ip_header read; nginx must overwrite it:
+        #   proxy_set_header X-Real-IP $remote_addr;
+        trusted_proxies: ["127.0.0.1", "::1"]
+        client_ip_header: "X-Real-IP"
 
 log:
+  # Full request and response bodies, for local debugging only: they hold
+  # prompts and personal data. Never logged on BYOK, billing or webhook routes.
+  payloads: false
   level: "debug"
   format: "json"
 

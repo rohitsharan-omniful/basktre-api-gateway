@@ -21,6 +21,11 @@ func New(code ErrorCode, msg string) AppError {
 	return AppError{Code: code, Message: msg}
 }
 
+// RequestTooLarge is the 413 for a body over server.max_body_bytes.
+func RequestTooLarge() AppError {
+	return New(ErrRequestTooLarge, "request body exceeds the size limit")
+}
+
 func Wrap(code ErrorCode, msg string, err error) AppError {
 	return AppError{Code: code, Message: msg, Err: err}
 }

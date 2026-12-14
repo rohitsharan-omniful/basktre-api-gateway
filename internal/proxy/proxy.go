@@ -69,10 +69,7 @@ func (f *Forwarder) GatewayAuthHandler() gin.HandlerFunc {
 // so Authorization must NOT be stripped here.
 func (f *Forwarder) CompatibilityHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		baseURL := strings.TrimSuffix(brconfig.GetString("DOWNSTREAM_BASE_URL"), "/")
-		if baseURL == "" {
-			baseURL = strings.TrimSuffix(brconfig.GetString("downstream.baseURL"), "/")
-		}
+		baseURL := downstreamBaseURL()
 		if baseURL == "" {
 			brerr.RespondError(c, brerr.New(brerr.ErrInternalServer, "missing DOWNSTREAM_BASE_URL"))
 			return
@@ -124,10 +121,7 @@ func stripUntrustedCompatibilityHeaders(headers http.Header) {
 
 func (f *Forwarder) handler(authenticateGateway bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		baseURL := strings.TrimSuffix(brconfig.GetString("DOWNSTREAM_BASE_URL"), "/")
-		if baseURL == "" {
-			baseURL = strings.TrimSuffix(brconfig.GetString("downstream.baseURL"), "/")
-		}
+		baseURL := downstreamBaseURL()
 		if baseURL == "" {
 			brerr.RespondError(c, brerr.New(brerr.ErrInternalServer, "missing DOWNSTREAM_BASE_URL"))
 			return
@@ -169,6 +163,15 @@ func (f *Forwarder) handler(authenticateGateway bool) gin.HandlerFunc {
 
 		writeDownstreamResponse(c, resp)
 	}
+}
+
+// downstreamBaseURL is the router's address without a trailing slash, or "".
+func downstreamBaseURL() string {
+	baseURL := strings.TrimSuffix(brconfig.GetString("DOWNSTREAM_BASE_URL"), "/")
+	if baseURL == "" {
+		baseURL = strings.TrimSuffix(brconfig.GetString("downstream.baseURL"), "/")
+	}
+	return baseURL
 }
 
 // trackedBody remembers that the client's body went over the size limit. The

@@ -39,6 +39,7 @@ func TestServeGracefulDrainAndTimeout(t *testing.T) {
 			addr := freeAddr(t)
 			started := make(chan struct{})
 			release := make(chan struct{})
+			cancelled := make(chan struct{})
 			t.Cleanup(func() {
 				select {
 				case <-release:
@@ -55,13 +56,29 @@ func TestServeGracefulDrainAndTimeout(t *testing.T) {
 					case <-release:
 						w.WriteHeader(http.StatusOK)
 					case <-r.Context().Done():
+						close(cancelled)
 					}
 				}),
 			}
 
+			// Called once, only when a request is still open, and before
+			// that request's context is cancelled.
+			notices := 0
+			beforeCut := func(noticeCtx context.Context) {
+				notices++
+				if err := noticeCtx.Err(); err != nil {
+					t.Errorf("notice context already done: %v", err)
+				}
+				select {
+				case <-cancelled:
+					t.Error("request was cancelled before the notice was answered")
+				case <-time.After(100 * time.Millisecond):
+				}
+			}
+
 			ctx, cancel := context.WithCancel(context.Background())
 			done := make(chan error, 1)
-			go func() { done <- serve(ctx, srv, tc.timeout) }()
+			go func() { done <- serve(ctx, srv, tc.timeout, beforeCut) }()
 
 			reqDone := make(chan struct{})
 			go func() {
@@ -109,6 +126,13 @@ func TestServeGracefulDrainAndTimeout(t *testing.T) {
 			}
 
 			<-reqDone
+			want := 0
+			if tc.cut {
+				want = 1
+			}
+			if notices != want {
+				t.Fatalf("notices = %d, want %d", notices, want)
+			}
 		})
 	}
 }

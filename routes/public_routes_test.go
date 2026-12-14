@@ -140,6 +140,7 @@ func TestInternalRoutesAreNotExposed(t *testing.T) {
 	}{
 		{http.MethodGet, "/internal/api/v1/providers"},
 		{http.MethodPost, "/internal/api/v1/providers/register_api_key"},
+		{http.MethodPost, "/internal/api/v1/gateway-restart"},
 	}
 
 	for _, rt := range internalRoutes {

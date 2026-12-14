@@ -1,8 +1,10 @@
 package middlewares
 
 import (
+	"context"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/basktre/api-gateway/pkg/logger"
 	"github.com/basktre/api-gateway/pkg/newrelic"
@@ -50,8 +52,11 @@ func ErrorReporterMiddleware() gin.HandlerFunc {
 			zap.String("request_id", requestID),
 		)
 		newrelic.NoticeErrorString(c.Request.Context(), fmt.Sprintf("5XX [%d] %s %s", status, method, path))
+		alertCtx := context.WithoutCancel(c.Request.Context())
 		go func() {
-			_ = slack.Get().SendAlert(c.Request.Context(), fmt.Sprintf("5XX Error on api-gateway [%d]", status), errMsg)
+			ctx, cancel := context.WithTimeout(alertCtx, 5*time.Second)
+			defer cancel()
+			_ = slack.Get().SendAlert(ctx, fmt.Sprintf("5XX Error on api-gateway [%d]", status), errMsg)
 		}()
 	}
 }

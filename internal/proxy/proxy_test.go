@@ -253,3 +253,20 @@ func TestProxyFlushesSSEChunksForHandlerAndCompatibilityHandler(t *testing.T) {
 		})
 	}
 }
+
+func TestNewForwarderRaisesIdleConnections(t *testing.T) {
+	fwd := NewForwarder()
+	tr, ok := fwd.client.Transport.(*http.Transport)
+	if !ok || tr == nil {
+		t.Fatalf("expected *http.Transport on forwarder client, got %T", fwd.client.Transport)
+	}
+	if tr.MaxIdleConnsPerHost <= http.DefaultMaxIdleConnsPerHost {
+		t.Fatalf("MaxIdleConnsPerHost = %d, want > default (%d)", tr.MaxIdleConnsPerHost, http.DefaultMaxIdleConnsPerHost)
+	}
+	if tr.MaxIdleConns < tr.MaxIdleConnsPerHost {
+		t.Fatalf("MaxIdleConns = %d < MaxIdleConnsPerHost = %d", tr.MaxIdleConns, tr.MaxIdleConnsPerHost)
+	}
+	if tr.IdleConnTimeout <= 0 {
+		t.Fatalf("IdleConnTimeout = %v, want > 0", tr.IdleConnTimeout)
+	}
+}

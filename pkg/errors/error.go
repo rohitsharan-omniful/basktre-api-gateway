@@ -26,6 +26,11 @@ func RequestTooLarge() AppError {
 	return New(ErrRequestTooLarge, "request body exceeds the size limit")
 }
 
+// RateLimitExceeded is the 429 when a client IP exceeds the gateway rate limit.
+func RateLimitExceeded() AppError {
+	return New(ErrRateLimitExceeded, "Too many requests from this IP address.")
+}
+
 func Wrap(code ErrorCode, msg string, err error) AppError {
 	return AppError{Code: code, Message: msg, Err: err}
 }

@@ -8,9 +8,9 @@
 server:
   port: ":8082"
   environment: "local"
-  # Graceful drain on SIGTERM: keep at least the router's request timeout (900s)
-  # and set systemd TimeoutStopSec above this value (e.g. TimeoutStopSec=930).
-  shutdown_timeout_seconds: 910
+  # On SIGTERM, wait this long for open requests, then close them. No new requests
+  # are served meanwhile. Keep systemd TimeoutStopSec above it (default 90s).
+  shutdown_timeout_seconds: 25
   max_body_bytes: 16777216    # 16 MiB; larger requests get 413. Keep at least the router's limits
   security:
     # Must match the router value. Prefer GATEWAY_INTERNAL_SECRET in production.

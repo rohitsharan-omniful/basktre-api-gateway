@@ -114,8 +114,8 @@ func TestServeGracefulDrainAndTimeout(t *testing.T) {
 }
 
 func TestShutdownTimeoutFromConfigDefaultAndFallback(t *testing.T) {
-	if got := shutdownTimeoutFromConfig(); got != 910*time.Second {
-		t.Fatalf("uninitialized shutdownTimeoutFromConfig = %s, want 910s", got)
+	if got := shutdownTimeoutFromConfig(); got != 25*time.Second {
+		t.Fatalf("uninitialized shutdownTimeoutFromConfig = %s, want 25s", got)
 	}
 
 	path := filepath.Join(t.TempDir(), "config.yaml")
@@ -123,7 +123,7 @@ func TestShutdownTimeoutFromConfigDefaultAndFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	brconfig.MustInit(path)
-	if got := shutdownTimeoutFromConfig(); got != 910*time.Second {
-		t.Fatalf("zero config shutdownTimeoutFromConfig = %s, want 910s fallback", got)
+	if got := shutdownTimeoutFromConfig(); got != 25*time.Second {
+		t.Fatalf("zero config shutdownTimeoutFromConfig = %s, want 25s fallback", got)
 	}
 }

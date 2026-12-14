@@ -18,9 +18,9 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// defaultShutdownTimeoutSeconds matches or exceeds the router's request timeout
-// (900s) so active streams can complete during a graceful restart.
-const defaultShutdownTimeoutSeconds = 910
+// defaultShutdownTimeoutSeconds is how long a restart waits for open requests.
+// No new requests are served meanwhile, so it also bounds the restart.
+const defaultShutdownTimeoutSeconds = 25
 
 // Initialize creates the gin engine, wires routes, and serves HTTP traffic
 // until SIGINT/SIGTERM or ctx cancellation, draining open requests for up to

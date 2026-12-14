@@ -8,6 +8,7 @@ server:
       qps: 100
       burst: 100
       ttl_seconds: 300
+      warning_throttle_seconds: 60
       trusted_proxies: ["127.0.0.1", "::1"]
       client_ip_header: "X-Real-IP"
     cors:

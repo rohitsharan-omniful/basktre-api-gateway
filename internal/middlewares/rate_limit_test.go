@@ -205,3 +205,88 @@ func TestRateLimitEntryExpiration(t *testing.T) {
 		t.Fatalf("request after TTL expiry status = %d, want 200", resp.Code)
 	}
 }
+
+func TestRateLimitFallbackWithoutRealIPUsesPerPathKeysAndThrottlesWarning(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	var mu sync.Mutex
+	var warnings []string
+	origWarnf := rateLimitWarnf
+	rateLimitWarnf = func(format string, args ...interface{}) {
+		mu.Lock()
+		defer mu.Unlock()
+		warnings = append(warnings, fmt.Sprintf(format, args...))
+	}
+	t.Cleanup(func() { rateLimitWarnf = origWarnf })
+
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	var nowMu sync.Mutex
+	nowFn := func() time.Time {
+		nowMu.Lock()
+		defer nowMu.Unlock()
+		return now
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	mw, _ := newRateLimitHandler(ctx, rateLimitConfig{
+		qps:            0.1,
+		burst:          1,
+		ttl:            5 * time.Second,
+		warnThrottle:   60 * time.Second,
+		now:            nowFn,
+		trustedProxies: []string{"127.0.0.1", "::1"},
+		clientIPHeader: "X-Real-IP",
+	})
+
+	engine := gin.New()
+	engine.Use(mw)
+	for _, p := range []string{"/a", "/b", "/c"} {
+		engine.GET(p, func(c *gin.Context) { c.Status(http.StatusOK) })
+	}
+
+	hit := func(path string) int {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.RemoteAddr = "127.0.0.1:50000"
+		resp := httptest.NewRecorder()
+		engine.ServeHTTP(resp, req)
+		return resp.Code
+	}
+
+	// Missing X-Real-IP keeps per-path keys in fallback: /a and /b get separate limits.
+	if code := hit("/a"); code != http.StatusOK {
+		t.Fatalf("/a 1st = %d, want 200", code)
+	}
+	if code := hit("/a"); code != http.StatusTooManyRequests {
+		t.Fatalf("/a 2nd = %d, want 429", code)
+	}
+	if code := hit("/b"); code != http.StatusOK {
+		t.Fatalf("/b 1st = %d, want 200 (per-path fallback)", code)
+	}
+	if code := hit("/b"); code != http.StatusTooManyRequests {
+		t.Fatalf("/b 2nd = %d, want 429", code)
+	}
+
+	mu.Lock()
+	countInsideWindow := len(warnings)
+	mu.Unlock()
+	if countInsideWindow != 1 {
+		t.Fatalf("warnings inside throttle window = %d, want 1", countInsideWindow)
+	}
+
+	// Advance past 60s throttle window: next missing-header request logs again.
+	nowMu.Lock()
+	now = now.Add(61 * time.Second)
+	nowMu.Unlock()
+
+	if code := hit("/c"); code != http.StatusOK {
+		t.Fatalf("/c after throttle window = %d, want 200", code)
+	}
+
+	mu.Lock()
+	countAfterWindow := len(warnings)
+	mu.Unlock()
+	if countAfterWindow != 2 {
+		t.Fatalf("warnings after throttle window = %d, want 2", countAfterWindow)
+	}
+}

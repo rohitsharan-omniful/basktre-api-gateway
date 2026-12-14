@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/basktre/api-gateway/pkg/config"
@@ -18,10 +19,11 @@ import (
 )
 
 const (
-	rateLimitConfigKey         = "server.security.rateLimit"
-	defaultRateLimitQPS        = 100
-	defaultRateLimitTTLSeconds = 300
-	defaultRateLimitIPHeader   = "X-Real-IP"
+	rateLimitConfigKey                 = "server.security.rateLimit"
+	defaultRateLimitQPS                = 100
+	defaultRateLimitTTLSeconds         = 300
+	defaultRateLimitWarningThrottleSec = 60
+	defaultRateLimitIPHeader           = "X-Real-IP"
 )
 
 var (
@@ -33,6 +35,8 @@ type rateLimitConfig struct {
 	qps            float64
 	burst          int
 	ttl            time.Duration
+	warnThrottle   time.Duration
+	now            func() time.Time
 	trustedProxies []string
 	clientIPHeader string
 }
@@ -43,6 +47,7 @@ func RateLimitMiddleware() gin.HandlerFunc {
 	qps := config.GetPositiveIntDefault(rateLimitConfigKey+".qps", defaultRateLimitQPS)
 	burst := config.GetPositiveIntDefault(rateLimitConfigKey+".burst", qps)
 	ttlSeconds := config.GetPositiveIntDefault(rateLimitConfigKey+".ttl_seconds", defaultRateLimitTTLSeconds)
+	warnThrottleSec := config.GetPositiveIntDefault(rateLimitConfigKey+".warning_throttle_seconds", defaultRateLimitWarningThrottleSec)
 	trusted := config.GetStringSlice(rateLimitConfigKey + ".trusted_proxies")
 	if trusted == nil {
 		trusted = defaultRateLimitTrustedProxies
@@ -53,6 +58,7 @@ func RateLimitMiddleware() gin.HandlerFunc {
 		qps:            float64(qps),
 		burst:          burst,
 		ttl:            time.Duration(ttlSeconds) * time.Second,
+		warnThrottle:   time.Duration(warnThrottleSec) * time.Second,
 		trustedProxies: trusted,
 		clientIPHeader: clientIPHeader,
 	})
@@ -91,7 +97,7 @@ func newRateLimitHandler(ctx context.Context, cfg rateLimitConfig) (gin.HandlerF
 	lmt := tollbooth.NewLimiter(cfg.qps, &limiter.ExpirableOptions{DefaultExpirationTTL: cfg.ttl})
 	lmt.SetBurst(cfg.burst)
 	lmt.SetTokenBucketExpirationTTL(cfg.ttl)
-	lmt.SetIgnoreURL(true)
+	throttle := newWarnThrottle(cfg.warnThrottle, cfg.now)
 
 	cleanupInterval := cfg.ttl / 2
 	if cleanupInterval < 10*time.Millisecond {
@@ -121,7 +127,9 @@ func newRateLimitHandler(ctx context.Context, cfg rateLimitConfig) (gin.HandlerF
 		if ip, ok := ipResolver.ClientIP(c.Request); ok {
 			httpErr = tollbooth.LimitByKeys(lmt, []string{ip.String()})
 		} else {
-			rateLimitWarnf("[rate_limit] missing or invalid %s from peer %s; falling back to default IP lookup", ipResolver.ClientIPHeader, c.Request.RemoteAddr)
+			if throttle.allow() {
+				rateLimitWarnf("[rate_limit] missing or invalid %s from peer %s; falling back to default IP lookup", ipResolver.ClientIPHeader, c.Request.RemoteAddr)
+			}
 			httpErr = tollbooth.LimitByRequest(lmt, c.Writer, c.Request)
 		}
 		if httpErr != nil {
@@ -132,4 +140,36 @@ func newRateLimitHandler(ctx context.Context, cfg rateLimitConfig) (gin.HandlerF
 		}
 		c.Next()
 	}, lmt
+}
+
+type warnThrottle struct {
+	intervalNanos int64
+	lastWarnNanos atomic.Int64
+	now           func() time.Time
+}
+
+func newWarnThrottle(interval time.Duration, now func() time.Time) *warnThrottle {
+	if now == nil {
+		now = time.Now
+	}
+	return &warnThrottle{
+		intervalNanos: interval.Nanoseconds(),
+		now:           now,
+	}
+}
+
+func (w *warnThrottle) allow() bool {
+	if w.intervalNanos <= 0 {
+		return true
+	}
+	nowNanos := w.now().UnixNano()
+	for {
+		prev := w.lastWarnNanos.Load()
+		if prev != 0 && nowNanos-prev < w.intervalNanos {
+			return false
+		}
+		if w.lastWarnNanos.CompareAndSwap(prev, nowNanos) {
+			return true
+		}
+	}
 }

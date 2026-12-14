@@ -14,7 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// limitedGateway runs the real middleware chain with the default 4 MiB limit.
+// limitedGateway runs the real middleware chain with the default 16 MiB limit.
 func limitedGateway(t *testing.T, payloads string, downstream http.HandlerFunc) string {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -130,5 +130,43 @@ func TestStreamingFlushesThroughTheFullChain(t *testing.T) {
 		if err != nil || line != "data: first\n" {
 			t.Fatalf("payloads=%s: line %q, err %v", payloads, line, err)
 		}
+	}
+}
+
+// With log.payloads disabled, the gateway must stream request bodies through
+// to the router without buffering the whole payload in memory first.
+func TestRequestBodyStreamsWithoutBuffering(t *testing.T) {
+	firstChunkSeen := make(chan struct{})
+	url := limitedGateway(t, "false", func(w http.ResponseWriter, r *http.Request) {
+		buf := make([]byte, 32)
+		n, err := r.Body.Read(buf)
+		if err != nil && err != io.EOF {
+			t.Errorf("downstream read first chunk: %v", err)
+			return
+		}
+		if !strings.Contains(string(buf[:n]), `"first":1`) {
+			t.Errorf("unexpected first chunk: %q", string(buf[:n]))
+			return
+		}
+		close(firstChunkSeen)
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.WriteHeader(http.StatusOK)
+	})
+
+	pr, pw := io.Pipe()
+	go func() {
+		_, _ = io.WriteString(pw, `{"first":1`)
+		select {
+		case <-firstChunkSeen:
+			_, _ = io.WriteString(pw, `,"second":2}`)
+			_ = pw.Close()
+		case <-time.After(3 * time.Second):
+			_ = pw.CloseWithError(io.ErrUnexpectedEOF)
+		}
+	}()
+
+	resp := send(t, url+"/v1/chat/completions", pr)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (gateway buffered request body before downstream could read)", resp.StatusCode)
 	}
 }

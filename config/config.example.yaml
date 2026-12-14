@@ -11,7 +11,7 @@ server:
   # Graceful drain on SIGTERM: keep at least the router's request timeout (900s)
   # and set systemd TimeoutStopSec above this value (e.g. TimeoutStopSec=930).
   shutdown_timeout_seconds: 910
-  max_body_bytes: 4194304    # 4 MiB; larger requests get 413. Keep at least the router's limits
+  max_body_bytes: 16777216    # 16 MiB; larger requests get 413. Keep at least the router's limits
   security:
     # Must match the router value. Prefer GATEWAY_INTERNAL_SECRET in production.
     gateway_internal_secret: ""

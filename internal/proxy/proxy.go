@@ -94,6 +94,7 @@ func (f *Forwarder) CompatibilityHandler() gin.HandlerFunc {
 		// Strip spoofable internal headers but preserve Authorization so the
 		// router's compatibility layer can extract the Bearer API key.
 		stripUntrustedCompatibilityHeaders(req.Header)
+		req.Header.Set(gatewayInstanceHeader, instanceID)
 		req.Header.Set(requestid.HeaderXRequestID, requestid.GetRequestID(c.Request.Context()))
 
 		resp, err := f.client.Do(req)
@@ -152,6 +153,7 @@ func (f *Forwarder) handler(authenticateGateway bool) gin.HandlerFunc {
 				return
 			}
 		}
+		req.Header.Set(gatewayInstanceHeader, instanceID)
 		req.Header.Set(requestid.HeaderXRequestID, requestid.GetRequestID(c.Request.Context()))
 
 		setVerifiedHeader(c, req.Header, "forward_user_email", "X-User-Email")

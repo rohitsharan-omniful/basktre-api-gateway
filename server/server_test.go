@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -149,5 +150,53 @@ func TestShutdownTimeoutFromConfigDefaultAndFallback(t *testing.T) {
 	brconfig.MustInit(path)
 	if got := shutdownTimeoutFromConfig(); got != 25*time.Second {
 		t.Fatalf("zero config shutdownTimeoutFromConfig = %s, want 25s fallback", got)
+	}
+}
+
+// A request that ends because of the restart notice still reaches its client.
+func TestServeWritesResponsesEndedByRestartNotice(t *testing.T) {
+	for i := 0; i < 20; i++ {
+		addr := freeAddr(t)
+		started, ended := make(chan struct{}), make(chan struct{})
+		srv := &http.Server{Addr: addr, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			close(started)
+			<-ended
+			time.Sleep(10 * time.Millisecond) // the answer is still on its way
+			_, _ = w.Write([]byte("restarting"))
+		})}
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		go func() {
+			done <- serve(ctx, srv, 50*time.Millisecond, func(context.Context) { close(ended) })
+		}()
+		reply := make(chan string, 1)
+		go func() {
+			// Wait for the listener first, so that only one request is made.
+			for j := 0; j < 100; j++ {
+				if conn, err := net.Dial("tcp", addr); err == nil {
+					conn.Close()
+					break
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			resp, err := http.Get("http://" + addr)
+			if err != nil {
+				reply <- err.Error()
+				return
+			}
+			defer resp.Body.Close()
+			body, err := io.ReadAll(resp.Body)
+			if err != nil {
+				reply <- err.Error()
+				return
+			}
+			reply <- string(body)
+		}()
+		<-started
+		cancel()
+		if got := <-reply; got != "restarting" {
+			t.Fatalf("run %d: client got %q", i, got)
+		}
+		<-done
 	}
 }

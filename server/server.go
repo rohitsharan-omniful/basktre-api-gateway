@@ -23,6 +23,9 @@ import (
 // No new requests are served meanwhile, so it also bounds the restart.
 const defaultShutdownTimeoutSeconds = 25
 
+// responseFlushTimeout bounds the wait for requests the router ended.
+const responseFlushTimeout = time.Second
+
 // Initialize creates the gin engine, wires routes, and serves HTTP traffic
 // until SIGINT/SIGTERM or ctx cancellation, draining open requests for up to
 // server.shutdown_timeout_seconds before stopping.
@@ -104,6 +107,10 @@ func serve(ctx context.Context, srv *http.Server, timeout time.Duration, beforeC
 	if err := srv.Shutdown(sctx); err != nil {
 		if beforeCut != nil && errors.Is(err, context.DeadlineExceeded) {
 			beforeCut(context.Background())
+			// The ended requests still have their last bytes to deliver.
+			flush, stop := context.WithTimeout(context.Background(), responseFlushTimeout)
+			_ = srv.Shutdown(flush) // returns as soon as they are written
+			stop()
 		}
 		cancelShutdown()
 		_ = srv.Close()

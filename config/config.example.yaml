@@ -1,0 +1,72 @@
+# Example configuration for basktre-api-gateway. No real values belong here.
+# Secrets stay empty: set them on the server or through the environment.
+#   GATEWAY_INTERNAL_SECRET -> server.security.gateway_internal_secret (same value as the router)
+#   GOOGLE_CLIENT_ID        -> google.clientID
+#   DOWNSTREAM_BASE_URL     -> downstream.baseURL
+#   PORT                    -> server.port (the CI health check expects 3000)
+# config/config.local.yaml is merged on top of config.yaml, empty values included.
+server:
+  port: ":8082"
+  environment: "local"
+  max_body_bytes: 4194304    # 4 MiB; larger requests get 413. Keep at least the router's limits
+  security:
+    # Must match the router value. Prefer GATEWAY_INTERNAL_SECRET in production.
+    gateway_internal_secret: ""
+    rateLimit:
+      qps: 100
+      burst: 100
+      ttl_seconds: 300
+      warning_throttle_seconds: 60
+      # nginx on the same VM proxies to the gateway. Only from these peers is
+      # client_ip_header read; nginx must overwrite it:
+      #   proxy_set_header X-Real-IP $remote_addr;
+      trusted_proxies: ["127.0.0.1", "::1"]
+      client_ip_header: "X-Real-IP"
+    cors:
+      # Production may override this list with comma-separated CORS_ALLOWED_ORIGINS.
+      allowedOrigins:
+        - "http://localhost:3000"
+        - "http://127.0.0.1:3000"
+        - "http://localhost:5173"
+        - "http://127.0.0.1:5173"
+    webhooks:
+      cashfree:
+        # Only Cashfree's webhook IPs may call POST /api/v1/webhooks/cashfree;
+        # others get 403. The router's signature check still applies.
+        # Source: cashfree.com/docs/payments/online/webhooks/security-checklist
+        # (Cashfree may change these; recheck there if webhooks start failing).
+        # CASHFREE_WEBHOOK_ALLOWED_IPS (comma-separated) replaces allowed_ips.
+        ip_allowlist_enabled: true
+        allowed_ips:
+          - "203.0.113.10"   # sample address: replace with Cashfree's webhook IPs
+        # nginx on the same VM proxies to the gateway. Only from these peers is
+        # client_ip_header read; nginx must overwrite it:
+        #   proxy_set_header X-Real-IP $remote_addr;
+        trusted_proxies: ["127.0.0.1", "::1"]
+        client_ip_header: "X-Real-IP"
+
+log:
+  # Full request and response bodies, for local debugging only: they hold
+  # prompts and personal data. Never logged on BYOK, billing or webhook routes.
+  payloads: false
+  level: "debug"
+  format: "json"
+
+newrelic:
+  enabled: false
+  appName: "api-gateway"
+  licenseKey: ""
+  distributedTracer: true
+
+notification:
+  slack:
+    webhookURL: ""
+
+google:
+  clientID: ""
+
+downstream:
+  baseURL: "http://localhost:8080"
+  max_idle_conns: 200
+  max_idle_conns_per_host: 100
+  idle_conn_timeout_seconds: 90

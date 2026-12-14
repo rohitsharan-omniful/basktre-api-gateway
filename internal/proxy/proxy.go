@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	brconfig "github.com/basktre/api-gateway/pkg/config"
 	brerr "github.com/basktre/api-gateway/pkg/errors"
@@ -18,6 +19,10 @@ const (
 	gatewaySecretEnv    = "GATEWAY_INTERNAL_SECRET"
 	gatewaySecretConfig = "server.security.gateway_internal_secret"
 	gatewaySecretHeader = "X-Basktre-Gateway-Secret"
+
+	defaultMaxIdleConns        = 200
+	defaultMaxIdleConnsPerHost = 100
+	defaultIdleConnTimeoutSec  = 90
 )
 
 type Forwarder struct {
@@ -25,7 +30,27 @@ type Forwarder struct {
 }
 
 func NewForwarder() *Forwarder {
-	return &Forwarder{client: &http.Client{}}
+	return &Forwarder{client: &http.Client{Transport: newDownstreamTransport()}}
+}
+
+func newDownstreamTransport() *http.Transport {
+	maxIdle := brconfig.GetPositiveIntDefault("downstream.max_idle_conns", defaultMaxIdleConns)
+	maxIdlePerHost := brconfig.GetPositiveIntDefault("downstream.max_idle_conns_per_host", defaultMaxIdleConnsPerHost)
+	if maxIdle < maxIdlePerHost {
+		maxIdle = maxIdlePerHost
+	}
+	idleTimeoutSec := brconfig.GetPositiveIntDefault("downstream.idle_conn_timeout_seconds", defaultIdleConnTimeoutSec)
+
+	var transport *http.Transport
+	if base, ok := http.DefaultTransport.(*http.Transport); ok && base != nil {
+		transport = base.Clone()
+	} else {
+		transport = &http.Transport{}
+	}
+	transport.MaxIdleConns = maxIdle
+	transport.MaxIdleConnsPerHost = maxIdlePerHost
+	transport.IdleConnTimeout = time.Duration(idleTimeoutSec) * time.Second
+	return transport
 }
 
 func (f *Forwarder) Handler() gin.HandlerFunc {

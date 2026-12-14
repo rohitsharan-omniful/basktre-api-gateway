@@ -77,7 +77,11 @@ func TestBodyLimit(t *testing.T) {
 						continue
 					}
 					text, _ := io.ReadAll(resp.Body)
-					if resp.StatusCode != http.StatusRequestEntityTooLarge || !strings.Contains(string(text), `"REQUEST_TOO_LARGE"`) {
+					wantToken := `"REQUEST_TOO_LARGE"`
+					if path == "/v1/messages" {
+						wantToken = `"request_too_large"`
+					}
+					if resp.StatusCode != http.StatusRequestEntityTooLarge || !strings.Contains(string(text), wantToken) {
 						t.Fatalf("%s chunked=%v size=%d: status %d body %s", name, chunked, size, resp.StatusCode, text)
 					}
 				}

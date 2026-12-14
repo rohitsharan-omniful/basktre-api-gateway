@@ -290,3 +290,87 @@ func TestRateLimitFallbackWithoutRealIPUsesPerPathKeysAndThrottlesWarning(t *tes
 		t.Fatalf("warnings after throttle window = %d, want 2", countAfterWindow)
 	}
 }
+
+func TestRateLimitCompatibilityRoutesReturnProtocolShapes(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	for _, tc := range []struct {
+		name     string
+		method   string
+		path     string
+		protocol string
+	}{
+		{"openai chat completions", http.MethodPost, "/v1/chat/completions", "openai"},
+		{"openai models", http.MethodGet, "/v1/models", "openai"},
+		{"anthropic messages", http.MethodPost, "/v1/messages", "anthropic"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			t.Cleanup(cancel)
+
+			mw, _ := newRateLimitHandler(ctx, rateLimitConfig{
+				qps:            1,
+				burst:          1,
+				ttl:            5 * time.Second,
+				trustedProxies: []string{"127.0.0.1"},
+				clientIPHeader: "X-Real-IP",
+			})
+
+			engine := gin.New()
+			engine.Use(RequestIDMiddleware())
+			engine.Use(mw)
+			engine.Handle(tc.method, tc.path, func(c *gin.Context) { c.Status(http.StatusOK) })
+
+			send := func() *httptest.ResponseRecorder {
+				req := httptest.NewRequest(tc.method, tc.path, nil)
+				req.RemoteAddr = "127.0.0.1:50000"
+				req.Header.Set("X-Real-IP", "198.51.100.77")
+				resp := httptest.NewRecorder()
+				engine.ServeHTTP(resp, req)
+				return resp
+			}
+
+			if first := send(); first.Code != http.StatusOK {
+				t.Fatalf("first status = %d, want 200", first.Code)
+			}
+			limited := send()
+			if limited.Code != http.StatusTooManyRequests {
+				t.Fatalf("limited status = %d, want 429", limited.Code)
+			}
+			if got := limited.Header().Get("Retry-After"); got != "1" {
+				t.Fatalf("Retry-After = %q, want 1", got)
+			}
+
+			var raw map[string]any
+			if err := json.Unmarshal(limited.Body.Bytes(), &raw); err != nil {
+				t.Fatalf("unmarshal %q: %v", limited.Body.String(), err)
+			}
+			errObj, ok := raw["error"].(map[string]any)
+			if !ok {
+				t.Fatalf("missing error object in %v", raw)
+			}
+			if errObj["type"] != "rate_limit_error" {
+				t.Fatalf("error.type = %v, want rate_limit_error", errObj["type"])
+			}
+			if errObj["message"] != "Too many requests from this IP address." {
+				t.Fatalf("error.message = %v", errObj["message"])
+			}
+
+			if tc.protocol == "anthropic" {
+				if raw["type"] != "error" {
+					t.Fatalf("top-level type = %v, want error", raw["type"])
+				}
+				if _, hasSuccess := raw["success"]; hasSuccess {
+					t.Fatalf("anthropic error must not have success field: %v", raw)
+				}
+			} else {
+				if errObj["code"] != "RATE_LIMIT_EXCEEDED" {
+					t.Fatalf("openai error.code = %v, want RATE_LIMIT_EXCEEDED", errObj["code"])
+				}
+				if _, hasSuccess := raw["success"]; hasSuccess {
+					t.Fatalf("openai error must not have success field: %v", raw)
+				}
+			}
+		})
+	}
+}

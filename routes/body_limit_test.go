@@ -111,24 +111,26 @@ func TestRequestWithoutBodyIsForwardedWithoutOne(t *testing.T) {
 
 // SSE must reach the client event by event through the whole chain.
 func TestStreamingFlushesThroughTheFullChain(t *testing.T) {
-	for _, payloads := range []string{"false", "true"} {
-		release := make(chan struct{})
-		url := limitedGateway(t, payloads, func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "text/event-stream")
-			_, _ = io.WriteString(w, "data: first\n\n")
-			w.(http.Flusher).Flush()
-			select {
-			case <-release:
-			case <-time.After(5 * time.Second):
-				t.Error("the first event was held back")
+	for _, path := range []string{"/v1/chat/completions", "/v1/responses"} {
+		for _, payloads := range []string{"false", "true"} {
+			release := make(chan struct{})
+			url := limitedGateway(t, payloads, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = io.WriteString(w, "data: first\n\n")
+				w.(http.Flusher).Flush()
+				select {
+				case <-release:
+				case <-time.After(5 * time.Second):
+					t.Error("the first event was held back")
+				}
+				_, _ = io.WriteString(w, "data: second\n\n")
+			})
+			resp := send(t, url+path, strings.NewReader(`{}`))
+			line, err := bufio.NewReader(resp.Body).ReadString('\n')
+			close(release)
+			if err != nil || line != "data: first\n" {
+				t.Fatalf("%s payloads=%s: line %q, err %v", path, payloads, line, err)
 			}
-			_, _ = io.WriteString(w, "data: second\n\n")
-		})
-		resp := send(t, url+"/v1/chat/completions", strings.NewReader(`{}`))
-		line, err := bufio.NewReader(resp.Body).ReadString('\n')
-		close(release)
-		if err != nil || line != "data: first\n" {
-			t.Fatalf("payloads=%s: line %q, err %v", payloads, line, err)
 		}
 	}
 }

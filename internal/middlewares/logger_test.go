@@ -19,6 +19,7 @@ func TestRequestLoggerMiddlewareSkipsBufferingOnStreamingPaths(t *testing.T) {
 		"/api/v1/models/stream",
 		"/v1/chat/completions",
 		"/v1/messages",
+		"/v1/responses",
 	} {
 		t.Run(path, func(t *testing.T) {
 			engine := gin.New()

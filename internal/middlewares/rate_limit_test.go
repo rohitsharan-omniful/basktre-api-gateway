@@ -302,6 +302,7 @@ func TestRateLimitCompatibilityRoutesReturnProtocolShapes(t *testing.T) {
 	}{
 		{"openai chat completions", http.MethodPost, "/v1/chat/completions", "openai"},
 		{"openai models", http.MethodGet, "/v1/models", "openai"},
+		{"openai responses", http.MethodPost, "/v1/responses", "openai"},
 		{"anthropic messages", http.MethodPost, "/v1/messages", "anthropic"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

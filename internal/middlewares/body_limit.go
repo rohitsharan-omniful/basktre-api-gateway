@@ -8,8 +8,8 @@ import (
 )
 
 // DefaultMaxBodyBytes is the request body limit when server.max_body_bytes
-// is not set. It matches the router's default.
-const DefaultMaxBodyBytes = 4 * 1024 * 1024
+// is not set. It matches the router's default (16 MiB).
+const DefaultMaxBodyBytes = 16 * 1024 * 1024
 
 // BodyLimitMiddleware caps request bodies on every route. A declared
 // Content-Length over the limit gets 413 at once. Any other body is capped as

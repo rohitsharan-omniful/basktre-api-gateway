@@ -32,7 +32,8 @@ func (w *responseWriter) Write(b []byte) (int, error) {
 func isStreamingPath(path string) bool {
 	return strings.HasSuffix(path, "/models/stream") ||
 		strings.HasSuffix(path, "/v1/chat/completions") ||
-		strings.HasSuffix(path, "/v1/messages")
+		strings.HasSuffix(path, "/v1/messages") ||
+		strings.HasSuffix(path, "/v1/responses")
 }
 
 // IsSensitiveRoute reports routes whose request and response payloads must

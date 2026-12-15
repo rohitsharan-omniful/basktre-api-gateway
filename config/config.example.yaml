@@ -8,7 +8,12 @@
 server:
   port: ":8082"
   environment: "local"
-  max_body_bytes: 4194304    # 4 MiB; larger requests get 413. Keep at least the router's limits
+  # On SIGTERM, wait this long for open requests, then close them. No new requests
+  # are served meanwhile. If requests are still open after the wait, the router
+  # is told before they are closed, which takes up to 3s more. Keep systemd
+  # TimeoutStopSec above the total (default 90s).
+  shutdown_timeout_seconds: 25
+  max_body_bytes: 16777216    # 16 MiB; larger requests get 413. Keep at least the router's limits
   security:
     # Must match the router value. Prefer GATEWAY_INTERNAL_SECRET in production.
     gateway_internal_secret: ""

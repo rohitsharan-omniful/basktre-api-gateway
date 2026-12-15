@@ -109,10 +109,15 @@ func PublicRoutes(engine *gin.Engine) {
 		// POST /v1/chat/completions — OpenAI Chat Completions (always SSE)
 		v1.POST("/chat/completions", fwd.CompatibilityHandler())
 
-		// GET /v1/models — list models available via the OpenAI-compatible API
+		// GET /v1/models and GET /v1/models/:id — OpenAI-compatible model catalog
 		v1.GET("/models", fwd.CompatibilityHandler())
+		v1.GET("/models/:id", fwd.CompatibilityHandler())
 
-		// POST /v1/messages — Anthropic Messages API
+		// POST /v1/messages and /v1/messages/count_tokens — Anthropic Messages API
 		v1.POST("/messages", fwd.CompatibilityHandler())
+		v1.POST("/messages/count_tokens", fwd.CompatibilityHandler())
+
+		// POST /v1/responses — OpenAI Responses API (always SSE)
+		v1.POST("/responses", fwd.CompatibilityHandler())
 	}
 }

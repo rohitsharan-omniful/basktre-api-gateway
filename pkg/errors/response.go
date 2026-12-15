@@ -58,7 +58,8 @@ func compatibilityProtocol(c *gin.Context) string {
 		return "anthropic"
 	}
 	if path == "/v1/models" || strings.HasPrefix(path, "/v1/models/") ||
-		path == "/v1/chat/completions" || strings.HasPrefix(path, "/v1/chat/completions/") {
+		path == "/v1/chat/completions" || strings.HasPrefix(path, "/v1/chat/completions/") ||
+		path == "/v1/responses" || strings.HasPrefix(path, "/v1/responses/") {
 		return "openai"
 	}
 	return ""

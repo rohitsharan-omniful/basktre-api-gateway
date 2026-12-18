@@ -14,6 +14,7 @@ import (
 func Initialize(engine *gin.Engine) error {
 	engine.Use(middlewares.RecoveryMiddleware())
 	engine.Use(middlewares.RequestIDMiddleware())
+	engine.Use(middlewares.SecurityHeadersMiddleware())
 	engine.Use(middlewares.CORSMiddleware())
 	engine.Use(middlewares.MethodRestrictionMiddleware())
 	engine.Use(middlewares.RateLimitMiddleware())

@@ -9,6 +9,15 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// SecurityHeadersMiddleware stops browsers from guessing a content type.
+// Strict-Transport-Security belongs to nginx, which terminates TLS.
+func SecurityHeadersMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Next()
+	}
+}
+
 func CORSMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		allowedOrigins := config.GetStringSlice("server.security.cors.allowedOrigins")

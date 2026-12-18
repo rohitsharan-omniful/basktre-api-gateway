@@ -211,7 +211,7 @@ func respondForwardError(c *gin.Context, body *trackedBody, err error) {
 
 func writeDownstreamResponse(c *gin.Context, resp *http.Response) {
 	for k, values := range resp.Header {
-		if isDownstreamCORSHeader(k) {
+		if isDownstreamCORSHeader(k) || isGatewayResponseHeader(k) {
 			continue
 		}
 		for _, v := range values {
@@ -271,6 +271,14 @@ func setVerifiedHeader(c *gin.Context, headers http.Header, contextKey, headerNa
 
 func isDownstreamCORSHeader(name string) bool {
 	return strings.HasPrefix(strings.ToLower(name), "access-control-")
+}
+
+// isGatewayResponseHeader reports headers the gateway sets on every response
+// itself. A copy from the router would reach the client twice. The router uses
+// the request id it was sent, so the gateway's value is the one it logged.
+func isGatewayResponseHeader(name string) bool {
+	return strings.EqualFold(name, requestid.HeaderXRequestID) ||
+		strings.EqualFold(name, "X-Content-Type-Options")
 }
 
 func attachGatewayAuthentication(req *http.Request) error {

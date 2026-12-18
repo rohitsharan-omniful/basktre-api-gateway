@@ -18,6 +18,7 @@ func RespondError(c *gin.Context, err AppError) {
 	requestID := requestid.GetRequestID(c.Request.Context())
 	switch compatibilityProtocol(c) {
 	case "anthropic":
+		c.Header("request-id", requestID) // where Anthropic SDKs read it
 		c.JSON(status, gin.H{
 			"type": "error",
 			"error": gin.H{
@@ -57,9 +58,7 @@ func compatibilityProtocol(c *gin.Context) string {
 	if path == "/v1/messages" || strings.HasPrefix(path, "/v1/messages/") {
 		return "anthropic"
 	}
-	if path == "/v1/models" || strings.HasPrefix(path, "/v1/models/") ||
-		path == "/v1/chat/completions" || strings.HasPrefix(path, "/v1/chat/completions/") ||
-		path == "/v1/responses" || strings.HasPrefix(path, "/v1/responses/") {
+	if path == "/v1" || strings.HasPrefix(path, "/v1/") {
 		return "openai"
 	}
 	return ""

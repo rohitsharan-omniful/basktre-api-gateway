@@ -8,6 +8,8 @@ var ErrorCodeToHTTPStatus = map[ErrorCode]int{
 	ErrExternalAPI:       http.StatusBadGateway,
 	ErrInternalServer:    http.StatusInternalServerError,
 	ErrRequestTooLarge:   http.StatusRequestEntityTooLarge,
+	ErrNotFound:          http.StatusNotFound,
+	ErrMethodNotAllowed:  http.StatusMethodNotAllowed,
 }
 
 func HTTPStatusForCode(code ErrorCode) int {

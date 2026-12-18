@@ -64,4 +64,4 @@ The request logger logs only method, path (without the query string), status, la
 
 ## Errors
 
-Use `pkg/errors` (`brerr.New`/`brerr.Wrap` + `brerr.RespondError`) for gateway-generated errors; it produces `{"success": false, "error": {"code", "message"}, "request_id"}` with status mapped from the `ErrorCode`. Middlewares must `c.Abort()` after responding.
+Use `pkg/errors` (`brerr.New`/`brerr.Wrap` + `brerr.RespondError`) for gateway-generated errors; it produces `{"success": false, "error": {"code", "message"}, "request_id"}` with status mapped from the `ErrorCode`. Paths under `/v1` get the OpenAI error shape, and `/v1/messages*` the Anthropic one. Unknown paths (404) and wrong methods (405 with `Allow`) are answered the same way by the handlers in `routes/router.go`. Middlewares must `c.Abort()` after responding.

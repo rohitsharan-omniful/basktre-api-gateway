@@ -49,11 +49,13 @@ func CORSMiddleware() gin.HandlerFunc {
 	}
 }
 
+// MethodRestrictionMiddleware refuses unexpected methods on registered routes.
+// A request that matched no route is left to the NoRoute and NoMethod handlers.
 func MethodRestrictionMiddleware() gin.HandlerFunc {
 	allowedMethods := map[string]bool{"GET": true, "POST": true, "PUT": true, "DELETE": true, "HEAD": true}
 	return func(c *gin.Context) {
 		method := strings.ToUpper(c.Request.Method)
-		if !allowedMethods[method] {
+		if !allowedMethods[method] && c.FullPath() != "" {
 			c.AbortWithStatusJSON(http.StatusMethodNotAllowed, gin.H{"error": "HTTP method not allowed"})
 			return
 		}

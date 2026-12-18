@@ -19,7 +19,7 @@ var instance *Client
 func Set(c *Client) { instance = c }
 func Get() *Client  { return instance }
 
-func NewClient(webhookURL, _ string) *Client {
+func NewClient(webhookURL string) *Client {
 	return &Client{
 		webhookURL: webhookURL,
 		httpClient: &http.Client{Timeout: 5 * time.Second},

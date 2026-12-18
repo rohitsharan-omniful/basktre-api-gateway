@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"strings"
 	"sync"
@@ -159,10 +160,41 @@ func GetIntDefault(key string, def int) int {
 		return n
 	case int64:
 		return int(n)
+	case int32:
+		return int(n)
+	case int16:
+		return int(n)
+	case int8:
+		return int(n)
+	case uint64:
+		if n <= math.MaxInt {
+			return int(n)
+		}
+	case uint:
+		if uint64(n) <= math.MaxInt {
+			return int(n)
+		}
+	case uint32:
+		return int(n)
+	case uint16:
+		return int(n)
+	case uint8:
+		return int(n)
 	case float64:
+		return int(n)
+	case float32:
 		return int(n)
 	}
 	return def
+}
+
+// GetPositiveIntDefault returns the configured integer when it is > 0, or def otherwise.
+func GetPositiveIntDefault(key string, def int) int {
+	v := GetIntDefault(key, def)
+	if v <= 0 {
+		return def
+	}
+	return v
 }
 
 func GetStringSlice(key string) []string {

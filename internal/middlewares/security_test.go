@@ -3,6 +3,7 @@ package middlewares
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -68,5 +69,30 @@ func TestCORSMiddlewareDoesNotAddBrowserHeadersWithoutOrigin(t *testing.T) {
 	}
 	if got := response.Header().Get("Access-Control-Allow-Origin"); got != "" {
 		t.Fatalf("unexpected allow origin: %q", got)
+	}
+}
+
+func TestCORSMiddlewareAllowsCompatibilityHeaders(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	t.Setenv("CORS_ALLOWED_ORIGINS", "https://app.example.com")
+	engine := gin.New()
+	engine.Use(CORSMiddleware())
+	engine.POST("/v1/messages", func(c *gin.Context) { c.Status(http.StatusOK) })
+
+	request := httptest.NewRequest(http.MethodOptions, "/v1/messages", nil)
+	request.Header.Set("Origin", "https://app.example.com")
+	request.Header.Set("Access-Control-Request-Method", http.MethodPost)
+	request.Header.Set("Access-Control-Request-Headers", "x-api-key,anthropic-version,anthropic-beta,x-session-id")
+	response := httptest.NewRecorder()
+	engine.ServeHTTP(response, request)
+
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusNoContent)
+	}
+	allowedHeaders := strings.ToLower(response.Header().Get("Access-Control-Allow-Headers"))
+	for _, expected := range []string{"api-key", "x-api-key", "anthropic-version", "anthropic-beta", "x-session-id"} {
+		if !strings.Contains(allowedHeaders, expected) {
+			t.Fatalf("Access-Control-Allow-Headers = %q, missing %q", response.Header().Get("Access-Control-Allow-Headers"), expected)
+		}
 	}
 }

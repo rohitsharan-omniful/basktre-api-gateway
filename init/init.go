@@ -39,7 +39,6 @@ func initializeNewRelic() {
 
 func initializeSlack() {
 	webhookURL := brconfig.GetString("notification.slack.webhookURL")
-	channelID := brconfig.GetString("notification.slack.errorChannelID")
-	client := slack.NewClient(webhookURL, channelID)
+	client := slack.NewClient(webhookURL)
 	slack.Set(client)
 }

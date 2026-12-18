@@ -2,8 +2,15 @@ server:
   port: ":3000"
   environment: "local"
   security:
+    # Must match the router value. Prefer GATEWAY_INTERNAL_SECRET in production.
+    gateway_internal_secret: ""
     rateLimit:
       qps: 100
+      burst: 100
+      ttl_seconds: 300
+      warning_throttle_seconds: 60
+      trusted_proxies: ["127.0.0.1", "::1"]
+      client_ip_header: "X-Real-IP"
     cors:
       allowedOrigins:
         - "http://localhost:3000"
@@ -12,11 +19,28 @@ server:
         - "http://127.0.0.1:8080"
         - "http://localhost:8081"
         - "http://127.0.0.1:8081"
-    csrf:
-      enabled: false
-
-service:
-  name: "api-gateway"
+    webhooks:
+      cashfree:
+        # Only Cashfree's webhook IPs may call POST /api/v1/webhooks/cashfree;
+        # others get 403. The router's signature check still applies.
+        # Source: cashfree.com/docs/payments/online/webhooks/security-checklist
+        # (Cashfree may change these; recheck there if webhooks start failing).
+        # CASHFREE_WEBHOOK_ALLOWED_IPS (comma-separated) replaces allowed_ips.
+        ip_allowlist_enabled: true
+        allowed_ips:
+          # production
+          - "52.66.101.190"
+          - "3.109.102.144"
+          - "18.60.134.245"
+          - "18.60.183.142"
+          # sandbox / test
+          - "52.66.25.127"
+          - "15.206.45.168"
+        # nginx on the same VM proxies to the gateway. Only from these peers is
+        # client_ip_header read; nginx must overwrite it:
+        #   proxy_set_header X-Real-IP $remote_addr;
+        trusted_proxies: ["127.0.0.1", "::1"]
+        client_ip_header: "X-Real-IP"
 
 log:
   level: "debug"
@@ -31,10 +55,12 @@ newrelic:
 notification:
   slack:
     webhookURL: ""
-    errorChannelID: ""
 
 google:
   clientID: ""
 
 downstream:
   baseURL: "http://localhost:8080"
+  max_idle_conns: 200
+  max_idle_conns_per_host: 100
+  idle_conn_timeout_seconds: 90

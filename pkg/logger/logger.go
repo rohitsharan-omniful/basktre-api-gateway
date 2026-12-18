@@ -47,7 +47,6 @@ func L() *zap.Logger {
 	return logger
 }
 
-func Info(msg string, fields ...zap.Field)  { L().Info(msg, fields...) }
 func Error(msg string, fields ...zap.Field) { L().Error(msg, fields...) }
 func Fatalf(format string, args ...interface{}) {
 	L().Sugar().Fatalf(format, args...)

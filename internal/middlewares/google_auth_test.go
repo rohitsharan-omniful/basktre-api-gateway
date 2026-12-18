@@ -55,3 +55,15 @@ func TestIdentityFromGooglePayloadRejectsInvalidIssuer(t *testing.T) {
 		t.Fatal("expected invalid issuer to be rejected")
 	}
 }
+
+func TestSelectGoogleClientID(t *testing.T) {
+	if got := selectGoogleClientID("env-client-id", "config-client-id"); got != "env-client-id" {
+		t.Fatalf("expected env client ID to take precedence, got %q", got)
+	}
+	if got := selectGoogleClientID("   ", "config-client-id"); got != "config-client-id" {
+		t.Fatalf("expected config fallback when env is empty, got %q", got)
+	}
+	if got := selectGoogleClientID("", ""); got != "" {
+		t.Fatalf("expected empty string when both are empty, got %q", got)
+	}
+}

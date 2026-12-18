@@ -38,7 +38,7 @@ func CORSMiddleware() gin.HandlerFunc {
 		c.Writer.Header().Add("Vary", "Origin")
 		c.Writer.Header().Set("Access-Control-Allow-Origin", origin)
 		c.Writer.Header().Set("Access-Control-Allow-Credentials", "true")
-		c.Writer.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-CSRF-Token, X-Requested-With, X-Request-ID")
+		c.Writer.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept, Origin, Cache-Control, api-key, x-api-key, anthropic-version, anthropic-beta, x-session-id, X-CSRF-Token, X-Requested-With, X-Request-ID")
 		c.Writer.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, DELETE, OPTIONS")
 		c.Writer.Header().Set("Access-Control-Max-Age", "600")
 		if c.Request.Method == "OPTIONS" {

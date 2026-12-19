@@ -9,6 +9,15 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// SecurityHeadersMiddleware stops browsers from guessing a content type.
+// Strict-Transport-Security belongs to nginx, which terminates TLS.
+func SecurityHeadersMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Next()
+	}
+}
+
 func CORSMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		allowedOrigins := config.GetStringSlice("server.security.cors.allowedOrigins")
@@ -49,11 +58,13 @@ func CORSMiddleware() gin.HandlerFunc {
 	}
 }
 
+// MethodRestrictionMiddleware refuses unexpected methods on registered routes.
+// A request that matched no route is left to the NoRoute and NoMethod handlers.
 func MethodRestrictionMiddleware() gin.HandlerFunc {
 	allowedMethods := map[string]bool{"GET": true, "POST": true, "PUT": true, "DELETE": true, "HEAD": true}
 	return func(c *gin.Context) {
 		method := strings.ToUpper(c.Request.Method)
-		if !allowedMethods[method] {
+		if !allowedMethods[method] && c.FullPath() != "" {
 			c.AbortWithStatusJSON(http.StatusMethodNotAllowed, gin.H{"error": "HTTP method not allowed"})
 			return
 		}
